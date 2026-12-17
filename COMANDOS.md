@@ -186,3 +186,29 @@ El comando `docker compose down` conserva este volumen. Para eliminar también l
 
 - [Datos antes del reinicio](evidencias/10-segunda-ejecucion-etl.png)
 - [Comprobación de persistencia después del reinicio](evidencias/11-persistencia-postgresql.png)
+
+## 9. Construcción y verificación de la imagen Docker
+
+Para este ejercicio completé el archivo `Dockerfile` proporcionado, utilizando la imagen oficial de Apache Airflow como base y añadiendo dos instrucciones `COPY` para incorporar el DAG y el archivo CSV.
+
+| Fase | Comando o acción | Qué quería comprobar | Resultado observado |
+|---|---|---|---|
+| Detención de servicios | `docker compose down` | Detener los servicios de Docker Compose conservando los datos. | Se eliminaron los contenedores y la red del proyecto. |
+| Preparación del Dockerfile | Incorporación de las dos instrucciones COPY | Incluir el DAG y el CSV dentro de la imagen. | Dockerfile completado utilizando la imagen oficial proporcionada. |
+| Construcción | `docker build -t airflow-etl:1.0 .` | Construir una imagen personalizada de Airflow. | Imagen construida correctamente en 1,3 segundos. |
+| Verificación | `docker run --rm --entrypoint ls airflow-etl:1.0 /opt/airflow/dags/etl_productos.py /opt/airflow/data/productos.csv` | Comprobar la existencia de ambos archivos dentro de la imagen sin montar carpetas externas. | Se localizaron correctamente los dos archivos. |
+
+### Resultado de la comprobación
+
+```text
+/opt/airflow/dags/etl_productos.py
+/opt/airflow/data/productos.csv
+```
+
+La comprobación confirmó que los archivos estaban incorporados directamente en la imagen. Para ello utilicé la opción `--entrypoint ls`, que permitió consultar su existencia sin iniciar Airflow.
+
+La imagen quedó preparada para su posterior utilización en Kubernetes.
+
+### Evidencias
+
+- [Construcción y verificación de la imagen personalizada](evidencias/12-construccion-verificacion-imagen.png)

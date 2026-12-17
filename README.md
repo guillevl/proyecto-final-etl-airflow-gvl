@@ -227,9 +227,49 @@ docker compose down -v
 
 ## Imagen de Docker y Deployment local
 
-Documenta cómo construiste `airflow-etl:1.0`, verificaste el DAG y el CSV dentro de la imagen y arrancaste Airflow con el Deployment en Minikube.
+### Construcción de la imagen personalizada
 
-Incluye cómo consultaste la interfaz mediante `port-forward` y cómo retirar el Deployment al terminar. La ETL solo se ejecuta en Compose.
+Para incorporar el DAG y el archivo CSV directamente en la imagen, completé el archivo `Dockerfile` utilizando como base la imagen oficial de Apache Airflow.
+
+```dockerfile
+FROM apache/airflow:3.3.1-python3.14
+
+COPY dags/etl_productos.py /opt/airflow/dags/etl_productos.py
+COPY data/productos.csv /opt/airflow/data/productos.csv
+```
+
+Las instrucciones `COPY` permiten incorporar ambos archivos durante el proceso de construcción, evitando depender de carpetas locales montadas durante la ejecución del contenedor.
+
+El archivo `.dockerignore` limita el contexto de construcción a los archivos necesarios.
+
+Para construir la imagen desde la raíz del proyecto, ejecutar:
+
+```bash
+docker build -t airflow-etl:1.0 .
+```
+
+### Verificación de la imagen
+
+Para comprobar que ambos archivos están incluidos en la imagen, ejecutar:
+
+```bash
+docker run --rm --entrypoint ls airflow-etl:1.0 /opt/airflow/dags/etl_productos.py /opt/airflow/data/productos.csv
+```
+
+El resultado obtenido fue:
+
+```text
+/opt/airflow/dags/etl_productos.py
+/opt/airflow/data/productos.csv
+```
+
+Esta comprobación permitió verificar la presencia de ambos archivos sin iniciar los servicios de Airflow ni utilizar volúmenes externos.
+
+- [Evidencia de construcción y verificación de la imagen](evidencias/12-construccion-verificacion-imagen.png)
+
+### Deployment local en Kubernetes
+
+Pendiente de completar.
 
 ## Conclusiones
 
