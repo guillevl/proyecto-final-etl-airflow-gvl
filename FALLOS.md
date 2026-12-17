@@ -88,14 +88,71 @@ También comprobé que la conexión de Airflow a su base de metadatos utilizaba 
 
 ### Solución aplicada
 
-Pendiente de aplicar la corrección.
+Para solucionar el problema, sustituí el valor `localhost` por `postgres` en la variable `ETL_DB_HOST`, utilizando el nombre del servicio definido en Docker Compose.
+
+Realicé las siguientes modificaciones:
+
+| Archivo | Valor anterior | Valor corregido |
+|---|---|---|
+| `.env` | `ETL_DB_HOST=localhost` | `ETL_DB_HOST=postgres` |
+| `.env.example` | `ETL_DB_HOST=localhost` | `ETL_DB_HOST=postgres` |
+| `docker-compose.yml` | `${ETL_DB_HOST:-localhost}` | `${ETL_DB_HOST:-postgres}` |
+
+Modifiqué el archivo `.env` para corregir mi entorno local y actualicé `.env.example` y el valor predeterminado de `docker-compose.yml` para garantizar que la configuración funcionase también al descargar el proyecto desde el repositorio.
+
+No fue necesario modificar el código Python del DAG.
+
+Después de realizar los cambios, validé nuevamente la configuración:
+
+```bash
+docker compose config -q
+```
+
+El comando devolvió un código de salida 0.
+
+A continuación, recreé el contenedor de Airflow para aplicar las nuevas variables de entorno:
+
+```bash
+docker compose up -d --force-recreate airflow
+```
 
 ### Verificación
 
-Pendiente de comprobar el funcionamiento tras la corrección.
+Comprobé que el contenedor de Airflow utilizaba los nuevos parámetros de conexión mediante el siguiente comando:
+
+```bash
+docker compose exec airflow printenv ETL_DB_HOST ETL_DB_PORT ETL_DB_NAME
+```
+
+El resultado obtenido fue:
+
+```text
+postgres
+5432
+datos
+```
+
+Posteriormente, ejecuté de nuevo el DAG `etl_productos` desde la interfaz de Airflow.
+
+Las tres tareas finalizaron correctamente y la ejecución completa tuvo una duración de 7,324 segundos.
+
+| Tarea | Antes de la corrección | Después de la corrección |
+|---|---|---|
+| extraer | Exitoso | Exitoso |
+| transformar | Exitoso | Exitoso |
+| cargar | Fallido | Exitoso |
+
+Finalmente, consulté la tabla `productos` de PostgreSQL y comprobé que se habían insertado los tres registros con los nombres normalizados y los precios correspondientes al 21 % de IVA.
+
+Con estos resultados confirmé que el problema se debía a la dirección del servidor configurada para la conexión entre los contenedores.
+
+### Evidencias de la solución
+
+- [Ejecución correcta del DAG](evidencias/08-ejecucion-dag-correcta.png)
+- [Verificación de los productos almacenados](evidencias/09-verificacion-datos-etl.png)
 
 ### Resumen de la incidencia
 
 | Síntoma | Diagnóstico: comando/log | Causa | Solución aplicada | Verificación |
 |---|---|---|---|---|
-| Fallo de la tarea `cargar` | Logs de Airflow, `docker compose ps` y consulta de variables de entorno. | Uso de `localhost` como servidor de PostgreSQL desde el contenedor Airflow. | Pendiente | Pendiente |
+| Fallo de la tarea `cargar` | Logs de Airflow, `docker compose ps` y consulta de variables de entorno. | Uso de `localhost` para conectar con PostgreSQL desde otro contenedor. | Sustituir `localhost` por `postgres` y recrear el contenedor de Airflow. | Ejecución exitosa de las tres tareas e inserción de los tres productos en PostgreSQL. |

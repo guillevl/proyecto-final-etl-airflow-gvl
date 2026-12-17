@@ -80,3 +80,44 @@ En este documento recojo los principales comandos utilizados durante el desarrol
 - [DAG disponible en Airflow](evidencias/05-airflow-dag-inicial.png)
 - [Ejecución fallida del DAG](evidencias/06-ejecucion-dag-fallida.png)
 - [Registro del error de conexión](evidencias/07-error-conexion-postgresql.png)
+
+## 5. Corrección del fallo y ejecución de la ETL
+
+| Fase | Comando o acción | Qué quería comprobar | Resultado observado |
+|---|---|---|---|
+| Corrección de configuración | Modificación de `.env`, `.env.example` y `docker-compose.yml` | Corregir la dirección de conexión con PostgreSQL. | Se sustituyó localhost por postgres en la variable ETL_DB_HOST. |
+| Revisión de cambios | `git diff` | Comprobar las modificaciones realizadas en los archivos versionados. | Se identificaron los cambios en .env.example y docker-compose.yml. |
+| Validación | `docker compose config -q` | Verificar que la configuración corregida seguía siendo válida. | Código de salida 0. |
+| Recreación del servicio | `docker compose up -d --force-recreate airflow` | Aplicar las nuevas variables de entorno. | Contenedor Airflow recreado correctamente. |
+| Estado de los servicios | `docker compose ps` | Comprobar el funcionamiento de los contenedores. | Ambos servicios activos y PostgreSQL en estado healthy. |
+| Variables de conexión | `docker compose exec airflow printenv ETL_DB_HOST ETL_DB_PORT ETL_DB_NAME` | Comprobar los parámetros de conexión corregidos. | Se obtuvieron los valores postgres, 5432 y datos. |
+| Ejecución del DAG | Ejecución manual de etl_productos desde Airflow | Verificar la resolución del fallo. | Las tres tareas finalizaron correctamente. |
+
+### Evidencias
+
+- [Ejecución correcta del DAG](evidencias/08-ejecucion-dag-correcta.png)
+
+## 6. Verificación de los resultados de la ETL
+
+Para comprobar los datos almacenados en PostgreSQL ejecuté el siguiente comando:
+
+```bash
+docker compose exec postgres psql -U airflow -d datos \
+  -c "SELECT id, nombre, precio_con_iva FROM productos ORDER BY id;"
+```
+
+El objetivo era verificar que los nombres de los productos se habían normalizado correctamente y que los precios incluían el 21 % de IVA.
+
+### Resultados obtenidos
+
+| ID | Nombre | Precio original | Precio con IVA |
+|---|---|---|---|
+| 1 | TECLADO | 20,00 € | 24,20 € |
+| 2 | RATON | 10,00 € | 12,10 € |
+| 3 | PANTALLA | 100,00 € | 121,00 € |
+
+La consulta devolvió tres registros. Comprobé que se habían eliminado los espacios sobrantes, que los nombres estaban en mayúsculas y que los precios se habían calculado correctamente.
+
+### Evidencias
+
+- [Consulta de los productos almacenados en PostgreSQL](evidencias/09-verificacion-datos-etl.png)
