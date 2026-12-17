@@ -87,25 +87,143 @@ La comprobación realizada durante el desarrollo se encuentra disponible en el s
 
 ## Arrancar el proyecto
 
-1. Ejecuta `docker compose config -q`.
-2. Ejecuta `docker compose up -d`.
-3. Abre Airflow en [http://localhost:8082](http://localhost:8082).
-4. Ejecuta el DAG `etl_productos`.
+El proyecto utiliza Docker Compose para gestionar dos servicios:
 
-Describe aquí cómo preparaste y arrancaste el proyecto, y cómo resolviste el fallo de configuración del material inicial.
+- **PostgreSQL:** almacena los metadatos de Airflow y los productos procesados por la ETL.
+- **Apache Airflow:** permite gestionar, ejecutar y supervisar las tareas del proceso ETL.
+
+PostgreSQL dispone de dos bases de datos:
+
+| Base de datos | Finalidad |
+|---|---|
+| `airflow` | Almacenamiento de los metadatos de Airflow. |
+| `datos` | Almacenamiento de los productos procesados. |
+
+El servicio PostgreSQL incorpora un `healthcheck` mediante `pg_isready` que comprueba su disponibilidad. Airflow utiliza `depends_on` con la condición `service_healthy` para esperar a que PostgreSQL esté preparado antes de iniciarse.
+
+### Validar la configuración
+
+Desde la raíz del proyecto, ejecutar:
+
+```bash
+docker compose config -q
+```
+
+Si la configuración es válida, el comando finalizará con un código de salida 0.
+
+### Iniciar los servicios
+
+```bash
+docker compose up -d
+```
+
+Para consultar el estado de los contenedores:
+
+```bash
+docker compose ps
+```
+
+Para revisar los registros de los servicios:
+
+```bash
+docker compose logs --tail=50 postgres
+docker compose logs --tail=50 airflow
+```
+
+### Corrección del fallo de configuración inicial
+
+Durante la primera ejecución del proyecto detecté un error de conexión en la tarea de carga del DAG.
+
+La variable `ETL_DB_HOST` utilizaba el valor `localhost`, que dentro del contenedor Airflow hacía referencia al propio contenedor.
+
+Para resolverlo, sustituí dicho valor por `postgres`, aprovechando la resolución de nombres de los servicios dentro de la red de Docker Compose.
+
+La configuración incluida en este repositorio ya incorpora la corrección.
+
+El diagnóstico completo, las evidencias del error y la solución aplicada están disponibles en [FALLOS.md](FALLOS.md).
+
+### Acceder a Airflow
+
+Una vez iniciados los servicios, abrir la interfaz web:
+
+[http://localhost:8082](http://localhost:8082)
+
+Para ejecutar la ETL:
+
+1. Acceder al apartado Dags.
+2. Seleccionar el DAG `etl_productos`.
+3. Pulsar el botón Trigger.
+4. Esperar a que finalicen las tres tareas.
+5. Comprobar que la ejecución aparece en estado exitoso.
 
 ## Comprobar la ETL
+
+El DAG `etl_productos` está formado por tres tareas que se ejecutan de manera secuencial.
+
+| Tarea | Función |
+|---|---|
+| `extraer` | Lee el archivo CSV mediante la librería csv de Python. |
+| `transformar` | Elimina los espacios sobrantes, convierte los nombres a mayúsculas y calcula el precio con un 21 % de IVA. |
+| `cargar` | Establece la conexión con PostgreSQL mediante psycopg2, crea la tabla productos si no existe e inserta los registros. |
+
+Para consultar los resultados, ejecutar:
 
 ```bash
 docker compose exec postgres psql -U airflow -d datos \
   -c "SELECT id, nombre, precio_con_iva FROM productos ORDER BY id;"
 ```
 
-Explica qué transformación realiza el DAG y adjunta o enlaza la evidencia de la ejecución y de los resultados.
+### Resultados de la primera ejecución correcta
+
+| ID | Nombre | Precio con IVA |
+|---|---|---|
+| 1 | TECLADO | 24,20 € |
+| 2 | RATON | 12,10 € |
+| 3 | PANTALLA | 121,00 € |
+
+Los resultados permitieron comprobar que los nombres se habían normalizado correctamente y que se había aplicado el porcentaje de IVA solicitado.
+
+### Segunda ejecución
+
+Al ejecutar nuevamente el DAG, el número de registros aumentó de tres a seis.
+
+Este comportamiento se produce porque la tarea de carga realiza nuevas inserciones sin comprobar si los productos ya existen. Por tanto, el proceso ETL no es idempotente.
+
+### Evidencias
+
+- [Ejecución correcta del DAG](evidencias/08-ejecucion-dag-correcta.png)
+- [Resultados de la primera ejecución](evidencias/09-verificacion-datos-etl.png)
+- [Resultados de la segunda ejecución](evidencias/10-segunda-ejecucion-etl.png)
 
 ## Persistencia y limpieza
 
-Describe el resultado de detener y volver a iniciar Compose. Indica también cómo detener el proyecto sin borrar los datos y qué comando los eliminaría.
+PostgreSQL utiliza un volumen con nombre denominado `postgres_data`, montado en `/var/lib/postgresql`.
+
+Este volumen permite conservar la información almacenada en la base de datos aunque se eliminen y vuelvan a crear los contenedores.
+
+Para detener y eliminar los contenedores conservando los datos:
+
+```bash
+docker compose down
+```
+
+Para volver a iniciar los servicios:
+
+```bash
+docker compose up -d
+```
+
+Durante la prueba de persistencia comprobé que, después de ejecutar ambos comandos y sin volver a lanzar el DAG, la tabla seguía conteniendo los mismos seis registros.
+
+- [Evidencia de persistencia de PostgreSQL](evidencias/11-persistencia-postgresql.png)
+
+Si se desea eliminar también el volumen y todos los datos almacenados, se puede utilizar el siguiente comando:
+
+```bash
+docker compose down -v
+```
+
+**Advertencia:** este último comando elimina las bases de datos almacenadas en el volumen del proyecto.
 
 ## Imagen de Docker y Deployment local
 

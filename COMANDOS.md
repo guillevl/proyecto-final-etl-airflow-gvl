@@ -121,3 +121,68 @@ La consulta devolvió tres registros. Comprobé que se habían eliminado los esp
 ### Evidencias
 
 - [Consulta de los productos almacenados en PostgreSQL](evidencias/09-verificacion-datos-etl.png)
+
+## 7. Segunda ejecución de la ETL
+
+Siguiendo las indicaciones del ejercicio, ejecuté nuevamente el DAG `etl_productos` desde la interfaz de Airflow y repetí la consulta a PostgreSQL.
+
+```bash
+docker compose exec postgres psql -U airflow -d datos \
+  -c "SELECT id, nombre, precio_con_iva FROM productos ORDER BY id;"
+```
+
+### Resultados obtenidos
+
+| Ejecución correcta | Registros insertados | Registros totales |
+|---|---|---|
+| Primera | 3 | 3 |
+| Segunda | 3 | 6 |
+
+Tras la segunda ejecución, comprobé que la tabla contenía seis registros. Los tres productos originales se habían insertado nuevamente con identificadores diferentes.
+
+Este comportamiento se debe a que la tarea `cargar` utiliza una sentencia `INSERT` sin comprobar previamente si los productos ya existen en la tabla.
+
+Por tanto, el proceso ETL no es idempotente, ya que cada ejecución con los mismos datos de entrada genera nuevos registros.
+
+### Evidencias
+
+- [Resultado de la segunda ejecución de la ETL](evidencias/10-segunda-ejecucion-etl.png)
+
+## 8. Comprobación de la persistencia de datos
+
+El objetivo de esta prueba era comprobar que los datos almacenados en PostgreSQL se conservaban después de eliminar y volver a crear los contenedores de Docker Compose.
+
+Antes de realizar la prueba, la tabla `productos` contenía seis registros correspondientes a las dos ejecuciones correctas de la ETL.
+
+| Fase | Comando o acción | Qué quería comprobar | Resultado observado |
+|---|---|---|---|
+| Detención de servicios | `docker compose down` | Eliminar los contenedores y la red conservando el volumen de PostgreSQL. | Se eliminaron ambos contenedores y la red del proyecto. |
+| Reinicio de servicios | `docker compose up -d` | Recrear los servicios utilizando el volumen existente. | Los contenedores se iniciaron correctamente y PostgreSQL alcanzó el estado healthy. |
+| Consulta de datos | Consulta SQL sobre la tabla productos | Comprobar si los datos seguían disponibles sin volver a ejecutar el DAG. | Se recuperaron los seis registros originales con los mismos identificadores, nombres y precios. |
+
+Después del reinicio ejecuté la siguiente consulta:
+
+```bash
+docker compose exec postgres psql -U airflow -d datos \
+  -c "SELECT id, nombre, precio_con_iva FROM productos ORDER BY id;"
+```
+
+### Resultados obtenidos
+
+| Comprobación | Antes del reinicio | Después del reinicio |
+|---|---|---|
+| Número de registros | 6 | 6 |
+| Identificadores | 1 a 6 | 1 a 6 |
+| Nombres de productos | Conservados | Conservados |
+| Precios con IVA | Conservados | Conservados |
+
+Los resultados confirmaron que los datos permanecían disponibles después de recrear los contenedores.
+
+Esto se debe al volumen con nombre `postgres_data`, definido en el archivo `docker-compose.yml`, que permite conservar los datos de PostgreSQL independientemente del ciclo de vida del contenedor.
+
+El comando `docker compose down` conserva este volumen. Para eliminar también los datos se utilizaría `docker compose down -v`, por lo que evité utilizar esta opción durante la prueba.
+
+### Evidencias
+
+- [Datos antes del reinicio](evidencias/10-segunda-ejecucion-etl.png)
+- [Comprobación de persistencia después del reinicio](evidencias/11-persistencia-postgresql.png)
