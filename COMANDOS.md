@@ -43,3 +43,40 @@ En este documento recojo los principales comandos utilizados durante el desarrol
 ### Evidencias
 
 - [Comprobación de la exclusión del archivo .env](evidencias/01-verificacion-gitignore.png)
+
+## 3. Validación y despliegue de Docker Compose
+
+| Fase | Comando o acción | Qué quería comprobar | Resultado observado |
+|---|---|---|---|
+| Validación de Compose | `docker compose config -q` | Comprobar la validez de la configuración. | Código de salida 0. |
+| Servicios | `docker compose config --services` | Identificar los servicios definidos. | Se identificaron los servicios postgres y airflow. |
+| Volúmenes | `docker compose config --volumes` | Comprobar la definición del almacenamiento persistente. | Se identificó el volumen postgres_data. |
+| Arranque | `docker compose up -d` | Crear y arrancar los servicios en segundo plano. | Se crearon la red, el volumen y los dos contenedores. |
+| Estado | `docker compose ps` | Comprobar el funcionamiento de los contenedores. | Ambos contenedores estaban activos y PostgreSQL presentaba un estado healthy. |
+| Logs PostgreSQL | `docker compose logs --tail=50 postgres` | Revisar la inicialización de PostgreSQL y la ejecución del script SQL. | Se ejecutó el script de inicialización y PostgreSQL quedó disponible para aceptar conexiones. |
+| Logs Airflow | `docker compose logs --tail=50 airflow` | Comprobar la conexión con la base de metadatos. | Airflow creó correctamente sus tablas de metadatos. |
+| Bases de datos | `docker compose exec postgres psql -U airflow -d airflow -c "SELECT datname FROM pg_database ORDER BY datname;"` | Comprobar las bases de datos disponibles. | Se confirmó la existencia de airflow y datos. |
+| Tablas iniciales | `docker compose exec postgres psql -U airflow -d datos -c "\dt"` | Consultar las tablas existentes antes de ejecutar la ETL. | La base de datos datos todavía no contenía tablas. |
+| Variables de conexión | `docker compose exec airflow printenv ETL_DB_HOST ETL_DB_PORT ETL_DB_NAME` | Identificar los parámetros de conexión utilizados por la ETL. | Se obtuvieron los valores localhost, 5432 y datos. |
+
+### Evidencias
+
+- [Validación de Docker Compose](evidencias/02-validacion-docker-compose.png)
+- [Estado de los contenedores](evidencias/03-contenedores-activos.png)
+- [Estado inicial de las bases de datos](evidencias/04-bases-datos-iniciales.png)
+
+## 4. Primera ejecución del DAG y diagnóstico
+
+| Fase | Comando o acción | Qué quería comprobar | Resultado observado |
+|---|---|---|---|
+| Acceso a Airflow | Acceso a http://localhost:8082 | Comprobar la disponibilidad de la interfaz web. | Interfaz accesible correctamente. |
+| Identificación del DAG | Consulta del apartado Dags | Verificar que Airflow reconoce el flujo de trabajo. | DAG etl_productos disponible. |
+| Ejecución manual | Activación del DAG mediante Trigger | Comprobar el funcionamiento completo de la ETL. | Las tareas extraer y transformar finalizaron correctamente, pero cargar falló. |
+| Revisión de registros | Consulta de los logs de la tarea cargar | Identificar la causa del fallo. | Error de conexión rechazada al intentar acceder a localhost por el puerto 5432. |
+| Análisis de configuración | Revisión de docker-compose.yml, .env.example y etl_productos.py | Identificar el origen del error de conexión. | Se detectó una configuración incorrecta de la variable ETL_DB_HOST. |
+
+### Evidencias
+
+- [DAG disponible en Airflow](evidencias/05-airflow-dag-inicial.png)
+- [Ejecución fallida del DAG](evidencias/06-ejecucion-dag-fallida.png)
+- [Registro del error de conexión](evidencias/07-error-conexion-postgresql.png)
