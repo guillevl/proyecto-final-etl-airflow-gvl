@@ -269,8 +269,114 @@ Esta comprobación permitió verificar la presencia de ambos archivos sin inicia
 
 ### Deployment local en Kubernetes
 
-Pendiente de completar.
+Para desplegar la imagen personalizada utilicé Minikube con Docker como controlador y el perfil `master-airflow`.
+
+El manifiesto [airflow-deployment.yaml](k8s/airflow-deployment.yaml) define un Deployment con las siguientes características:
+
+| Parámetro | Configuración |
+|---|---|
+| Nombre del Deployment | `airflow-etl` |
+| Imagen | `airflow-etl:1.0` |
+| Número de réplicas | 1 |
+| Política de descarga de imagen | `Never` |
+| Puerto del contenedor | 8080 |
+| Modo de ejecución | `standalone` |
+| Base de metadatos | SQLite |
+
+La política `imagePullPolicy: Never` indica que Kubernetes debe utilizar la imagen disponible localmente en el nodo. Por este motivo, es necesario cargar previamente la imagen en Minikube.
+
+El manifiesto también incluye una `readinessProbe` que realiza una petición HTTP a `/api/v2/monitor/health` para comprobar la disponibilidad de la interfaz de Airflow.
+
+#### 1. Iniciar Minikube
+
+```bash
+minikube start -p master-airflow --driver=docker
+```
+
+#### 2. Cargar la imagen personalizada
+
+```bash
+minikube -p master-airflow image load airflow-etl:1.0
+```
+
+#### 3. Crear el Deployment
+
+```bash
+kubectl --context=master-airflow apply -f k8s/airflow-deployment.yaml
+```
+
+#### 4. Comprobar el despliegue
+
+```bash
+kubectl --context=master-airflow rollout status deployment/airflow-etl --timeout=180s
+```
+
+```bash
+kubectl --context=master-airflow get deployment airflow-etl
+```
+
+El resultado obtenido durante la práctica fue:
+
+```text
+NAME          READY   UP-TO-DATE   AVAILABLE   AGE
+airflow-etl   1/1     1            1           29s
+```
+
+El estado `1/1` confirmó que la única réplica solicitada estaba preparada y disponible.
+
+#### 5. Acceder a la interfaz de Airflow
+
+Para acceder desde el navegador, ejecutar:
+
+```bash
+kubectl --context=master-airflow port-forward deployment/airflow-etl 8083:8080
+```
+
+Mantener abierta la terminal mientras se utiliza la interfaz y acceder a:
+
+[http://localhost:8083](http://localhost:8083)
+
+Comprobé que el DAG `etl_productos` estaba disponible y que Airflow reconocía las tres tareas definidas en el archivo Python.
+
+En este despliegue se utiliza SQLite como base de datos de metadatos. La ejecución completa de la ETL se realiza exclusivamente en Docker Compose, donde se encuentra configurado el servicio PostgreSQL.
+
+#### 6. Retirar el Deployment
+
+Para finalizar la redirección de puertos, pulsar `Ctrl + C`.
+
+A continuación, eliminar el Deployment:
+
+```bash
+kubectl --context=master-airflow delete -f k8s/airflow-deployment.yaml
+```
+
+Para detener el clúster local:
+
+```bash
+minikube stop -p master-airflow
+```
+
+#### Evidencias
+
+- [Deployment de Kubernetes con una réplica disponible](evidencias/13-deployment-kubernetes.png)
+- [Interfaz de Airflow en Kubernetes con el DAG disponible](evidencias/14-airflow-kubernetes.png)
+
+## Documentación adicional
+
+- [COMANDOS.md](COMANDOS.md) — Comandos ejecutados, objetivos y resultados obtenidos durante la práctica.
+- [FALLOS.md](FALLOS.md) — Diagnóstico, resolución y verificación del fallo de configuración inicial.
+- [Evidencias](evidencias/) — Capturas de las pruebas realizadas durante el desarrollo del proyecto.
 
 ## Conclusiones
 
-Resume qué aprendiste y qué mejorarías.
+Esta práctica me ha servido para entender mejor cómo trabajar con Docker y Kubernetes aplicando los conceptos vistos en clase a un caso práctico de procesamiento de datos.
+
+Una de las cosas que más me ha llamado la atención ha sido el fallo de conexión entre Airflow y PostgreSQL, ya que aparentemente todo estaba funcionando correctamente. Los contenedores estaban levantados y podía acceder a la interfaz de Airflow sin problemas, pero al ejecutar el DAG fallaba la última tarea. Revisando los logs pude entender por qué utilizar `localhost` no funcionaba en este caso y cómo se comunican los contenedores entre sí mediante el nombre de los servicios.
+
+También me ha resultado útil comprobar cómo funcionan los volúmenes de Docker, ya que al eliminar y volver a levantar los contenedores se mantenían los datos que había insertado anteriormente en PostgreSQL.
+
+En cuanto a la ETL, al ejecutarla por segunda vez comprobé que los productos se duplicaban, pasando de tres a seis registros. Una de las mejoras que introduciría sería comprobar si un producto ya existe antes de insertarlo y actualizar su precio en caso de que haya cambiado. De esta forma evitaría tener registros duplicados cada vez que se ejecutase el proceso.
+
+Por último, con la creación de la imagen personalizada y su despliegue en Minikube he podido ver cómo utilizar una imagen creada por mí en Kubernetes y acceder a la aplicación desde el navegador mediante `port-forward`.
+
+En general, lo que más me ha aportado esta práctica ha sido poder relacionar los diferentes conceptos que hemos ido viendo durante la asignatura y entender qué función cumple cada herramienta dentro de un mismo proyecto.

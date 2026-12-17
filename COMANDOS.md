@@ -212,3 +212,42 @@ La imagen quedó preparada para su posterior utilización en Kubernetes.
 ### Evidencias
 
 - [Construcción y verificación de la imagen personalizada](evidencias/12-construccion-verificacion-imagen.png)
+
+## 10. Despliegue de Airflow en Kubernetes
+
+Para realizar este ejercicio utilicé Minikube con Docker como controlador y el perfil local `master-airflow`.
+
+El objetivo era desplegar la imagen personalizada `airflow-etl:1.0` y comprobar que Airflow reconocía el DAG incorporado durante la construcción de la imagen.
+
+| Fase | Comando o acción | Qué quería comprobar | Resultado observado |
+|---|---|---|---|
+| Revisión del manifiesto | `cat k8s/airflow-deployment.yaml` | Identificar la imagen, el número de réplicas y la configuración del Deployment. | Se identificó la imagen airflow-etl:1.0 y una réplica configurada. |
+| Inicio de Minikube | `minikube start -p master-airflow --driver=docker` | Iniciar el clúster local de Kubernetes. | Clúster iniciado correctamente. |
+| Comprobación del nodo | `kubectl --context=master-airflow get nodes` | Verificar la disponibilidad del nodo. | Nodo master-airflow en estado Ready. |
+| Carga de la imagen | `minikube -p master-airflow image load airflow-etl:1.0` | Incorporar la imagen personalizada al entorno de Minikube. | Imagen cargada correctamente. |
+| Creación del Deployment | `kubectl --context=master-airflow apply -f k8s/airflow-deployment.yaml` | Desplegar Airflow mediante el manifiesto proporcionado. | Deployment airflow-etl creado correctamente. |
+| Seguimiento del despliegue | `kubectl --context=master-airflow rollout status deployment/airflow-etl --timeout=180s` | Esperar a que el despliegue estuviera disponible. | Despliegue completado satisfactoriamente. |
+| Comprobación de réplicas | `kubectl --context=master-airflow get deployment airflow-etl` | Verificar que la réplica solicitada estaba disponible. | READY 1/1, UP-TO-DATE 1 y AVAILABLE 1. |
+| Redirección de puertos | `kubectl --context=master-airflow port-forward deployment/airflow-etl 8083:8080` | Acceder a la interfaz de Airflow desde el navegador. | Redirección de puertos establecida correctamente. |
+| Comprobación del DAG | Acceso a http://localhost:8083 | Verificar que Airflow reconoce el DAG incluido en la imagen. | DAG etl_productos disponible con las tareas extraer, transformar y cargar. |
+| Cierre del port-forward | `Ctrl + C` | Finalizar la redirección de puertos. | Redirección finalizada. |
+| Eliminación del Deployment | `kubectl --context=master-airflow delete -f k8s/airflow-deployment.yaml` | Retirar el Deployment creado durante la práctica. | Deployment eliminado correctamente. |
+| Detención de Minikube | `minikube stop -p master-airflow` | Liberar los recursos utilizados por el clúster local. | Clúster detenido correctamente. |
+
+### Resultado del despliegue
+
+El Deployment alcanzó el estado esperado con una réplica disponible.
+
+```text
+NAME          READY   UP-TO-DATE   AVAILABLE   AGE
+airflow-etl   1/1     1            1           29s
+```
+
+Accedí a la interfaz de Airflow mediante el puerto 8083 y comprobé que el DAG `etl_productos` estaba disponible.
+
+Siguiendo las indicaciones del ejercicio, no ejecuté el DAG en Kubernetes, ya que este despliegue utiliza SQLite para los metadatos de Airflow y no incluye el servicio PostgreSQL necesario para realizar la carga de productos.
+
+### Evidencias
+
+- [Creación y verificación del Deployment en Kubernetes](evidencias/13-deployment-kubernetes.png)
+- [DAG disponible en Airflow mediante port-forward](evidencias/14-airflow-kubernetes.png)
